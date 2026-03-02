@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bardo Navigator — Tibetan Book of the Dead</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;900&family=IM+Fell+English:ital@0;1&family=Noto+Serif+Tibetan:wght@300;400;600&display=swap');
+
+  :root { --bg:#0a0510; --accent:#c9a227; --glow:rgba(201,162,39,0.4); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+
+  body {
+    background:var(--bg);
+    color:#e8dcc8;
+    font-family:'IM Fell English',Georgia,serif;
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+
+  h1,h2,h3,.cinzel { font-family:'Cinzel',serif; }
+  .tibetan { font-family:'Noto Serif Tibetan',serif; }
+
+  #mandala-canvas {
+    position:fixed; top:0; left:0;
+    width:100vw; height:100vh;
+    z-index:0; pointer-events:none; opacity:0.18;
+  }
+  .content { position:relative; z-index:1; }
+  #phase-overlay {
+    position:fixed; top:0; left:0;
+    width:100vw; height:100vh;
+    z-index:0; pointer-events:none;
+    transition:background 2s ease;
+  }
+
+  .day-track { -webkit-appearance:none; appearance:none; width:100%; height:4px; border-radius:2px; outline:none; cursor:pointer; transition:background 0.5s ease; }
+  .day-track::-webkit-slider-thumb {
+    -webkit-appearance:none; width:22px; height:22px; border-radius:50%;
+    border:2px solid var(--accent); background:#1a0f2e;
+    box-shadow:0 0 12px var(--glow); cursor:pointer; transition:box-shadow 0.3s;
+  }
+  .day-track::-webkit-slider-thumb:hover { box-shadow:0 0 20px var(--glow),0 0 40px var(--glow); }
+
+  .deity-card {
+    border:1px solid rgba(201,162,39,0.3);
+    background:rgba(10,5,16,0.85);
+    backdrop-filter:blur(8px);
+    transition:border-color 0.5s, box-shadow 0.5s;
+  }
+
+  .phase-pill {
+    display:inline-block; padding:2px 10px; border-radius:12px;
+    font-size:0.72rem; font-family:'Cinzel',serif;
+    letter-spacing:0.08em; text-transform:uppercase;
+  }
+
+  #bowl-btn { transition:transform 0.1s, box-shadow 0.3s; }
+  #bowl-btn:active { transform:scale(0.94); }
+  #bowl-btn.ringing { animation:ring-pulse 1.2s ease-out forwards; }
+  @keyframes ring-pulse {
+    0%   { box-shadow:0 0 0 4px rgba(201,162,39,0.5),0 0 0 8px rgba(201,162,39,0.25); }
+    100% { box-shadow:0 0 0 20px rgba(201,162,39,0),0 0 0 40px rgba(201,162,39,0); }
+  }
+
+  .nidana-link { transition:background 0.3s,color 0.3s; }
+  .nidana-link.active { background:rgba(201,162,39,0.15); color:var(--accent); }
+
+  .particle {
+    position:fixed; border-radius:50%; pointer-events:none; z-index:2;
+    animation:float-up 3s ease-out forwards;
+  }
+  @keyframes float-up {
+    0%   { opacity:0.8; transform:translateY(0) scale(1); }
+    100% { opacity:0;   transform:translateY(-120px) scale(0.2); }
+  }
+
+  @media (prefers-reduced-motion:reduce) {
+    * { animation-duration:0.001ms !important; transition-duration:0.001ms !important; }
+  }
+
+  .fade-in { animation:fadeIn 0.6s ease-out both; }
+  @keyframes fadeIn {
+    from { opacity:0; transform:translateY(10px); }
+    to   { opacity:1; transform:translateY(0); }
+  }
+
+  .day-dot {
+    width:6px; height:6px; border-radius:50%; flex-shrink:0; cursor:pointer;
+    transition:transform 0.2s, opacity 0.3s;
+  }
+  .day-dot:hover { transform:scale(1.6); }
+  .day-dot.current { transform:scale(1.8); }
+
+  ::-webkit-scrollbar { width:4px; }
+  ::-webkit-scrollbar-track { background:#0a0510; }
+  ::-webkit-scrollbar-thumb { background:rgba(201,162,39,0.3); border-radius:2px; }
+</style>
+</head>
+<body>
+<canvas id="mandala-canvas"></canvas>
+<div id="phase-overlay"></div>
+
+<div class="content max-w-2xl mx-auto px-4 pb-20">
+
+  <!-- Header -->
+  <div class="text-center pt-10 pb-6 fade-in">
+    <div class="tibetan text-3xl text-yellow-300 mb-1 opacity-80">&#3964;&#3906;&#3953;&#3916;&#3953;&#3953;&#3956;&#3966;&#3851;&#3926;&#3938;&#3851;&#3921;&#3964;</div>
+    <div class="text-xs tracking-widest text-yellow-600 mb-4 cinzel">BARDO THÖDOL</div>
+    <h1 class="cinzel text-2xl md:text-3xl font-bold text-yellow-200 leading-tight">The Bardo Navigator</h1>
+    <p class="text-sm text-yellow-700 mt-2 italic">Tibetan Book of the Dead · 49 Days · The Journey Between Lives</p>
+  </div>
+
+  <!-- Intro -->
+  <div class="deity-card rounded-xl p-5 mb-6 fade-in text-sm leading-relaxed" style="animation-delay:0.1s">
+    <p class="text-yellow-100/80">
+      When consciousness departs the body, it enters the <em>bardo</em> — the intermediate state between death and rebirth.
+      For 49 days, it encounters luminous Buddhas, fierce deities, and the mirror of its own mind.
+      This is the <span class="cinzel text-yellow-400 text-xs">Bardo Thödol</span> —
+      <em>"Liberation Through Hearing in the Between-State"</em> — whispered into the ear of the dying.
+    </p>
+    <p class="mt-3 text-yellow-700 text-xs italic">Revealed by Padmasambhava · Hidden in 8th century · Rediscovered by Karma Lingpa · 14th century</p>
+  </div>
+
+  <!-- Day Scrubber -->
+  <div class="deity-card rounded-xl p-5 mb-6 fade-in" style="animation-delay:0.2s">
+    <div class="flex items-center justify-between mb-3">
+      <div class="cinzel text-xs tracking-widest text-yellow-600">DAY</div>
+      <div id="day-display" class="cinzel text-3xl font-bold text-yellow-300">1</div>
+      <div class="cinzel text-xs tracking-widest text-yellow-600">OF 49</div>
+    </div>
+    <input type="range" id="day-slider" class="day-track w-full mb-4" min="1" max="49" value="1">
+    <div id="dot-row" class="flex gap-1 flex-wrap justify-start mb-3"></div>
+    <div id="phase-indicator" class="text-center mt-2"></div>
+    <div class="flex justify-center mt-4">
+      <button id="bowl-btn"
+        class="cinzel text-xs tracking-widest px-6 py-2 rounded-full border border-yellow-700/50 text-yellow-500 hover:border-yellow-500 hover:text-yellow-300 transition-all">
+        &#x1F514; STRIKE THE BOWL
+      </button>
+    </div>
+  </div>
+
+  <!-- Teaching Card -->
+  <div id="teaching-card" class="deity-card rounded-xl p-6 mb-6 fade-in" style="animation-delay:0.3s"></div>
+
+  <!-- Guidance -->
+  <div id="guidance-card" class="deity-card rounded-xl p-5 mb-6 fade-in text-sm" style="animation-delay:0.35s"></div>
+
+  <!-- Dhyani Buddhas -->
+  <div class="deity-card rounded-xl p-5 mb-6 fade-in" style="animation-delay:0.4s">
+    <h2 class="cinzel text-sm tracking-widest text-yellow-600 mb-4">THE FIVE DHYANI BUDDHAS</h2>
+    <div id="dhyani-grid" class="grid grid-cols-5 gap-2"></div>
+    <p class="text-xs text-yellow-800 mt-3 italic">Each Buddha embodies a Wisdom — the luminous face of a poison. Tap any to jump to their day.</p>
+  </div>
+
+  <!-- Three Bardos -->
+  <div class="deity-card rounded-xl p-5 mb-6 fade-in" style="animation-delay:0.5s">
+    <h2 class="cinzel text-sm tracking-widest text-yellow-600 mb-1">THE THREE BARDOS</h2>
+    <p class="text-xs text-yellow-800 mb-4 italic">Three phases of the 49-day journey — tap any to navigate there</p>
+    <div id="bardo-phases-list" class="space-y-3"></div>
+  </div>
+
+  <!-- Twelve Nidanas -->
+  <div class="deity-card rounded-xl p-5 mb-8 fade-in" style="animation-delay:0.6s">
+    <h2 class="cinzel text-sm tracking-widest text-yellow-600 mb-1">TWELVE NIDANAS</h2>
+    <p class="text-xs text-yellow-800 mb-4 italic">The chain of dependent origination — highlighted as the Sidpa Bardo progresses</p>
+    <div id="nidana-chain" class="space-y-1 text-xs"></div>
+  </div>
+
+  <div class="text-center text-yellow-900 text-xs pb-4 cinzel tracking-widest">
+    BUILT BY MISSY &#x1F9AB; &middot; NIGHTLY BUILD &middot; 2026-03-03
+  </div>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────────────────
+const BARDOS = [
+  {id:"chikhai",name:"Chikhai Bardo",tibetan:"The Clear Light Bardo",transliteration:"chi-khai bar-do",subtitle:"The Bardo of the Moment of Death",days:[1,3],colorHex:"#c8d8ff",bgGradient:"radial-gradient(ellipse at center, rgba(200,220,255,0.08) 0%, rgba(10,5,16,0) 70%)",description:"At death, consciousness encounters the Primordial Clear Light — dharmata itself. Pure, luminous, unborn emptiness. This is the first and greatest liberation opportunity. If recognized, it is the Buddha nature itself — no rebirth needed."},
+  {id:"chonyid_peaceful",name:"Chönyid Bardo — Peaceful",tibetan:"The Peaceful Deity Bardo",transliteration:"chö-nyid bar-do",subtitle:"The Five Dhyani Buddhas Appear",days:[3,13],colorHex:"#ffd54f",bgGradient:"radial-gradient(ellipse at center, rgba(255,200,80,0.10) 0%, rgba(10,5,16,0) 70%)",description:"Each of the five Dhyani Buddhas appears, offering their wisdom light. Alongside each Buddha, a seductive, dimmer light represents the corresponding samsaric realm. Do not follow the dim light — recognize the brilliant wisdom as your own mind."},
+  {id:"chonyid_wrathful",name:"Chönyid Bardo — Wrathful",tibetan:"The Wrathful Deity Bardo",transliteration:"chö-nyid bar-do",subtitle:"The Heruka Deities Appear",days:[13,18],colorHex:"#ff6b35",bgGradient:"radial-gradient(ellipse at center, rgba(255,80,30,0.12) 0%, rgba(10,5,16,0) 70%)",description:"The same Buddhas return — now in their terrifying Heruka forms. Flames, skulls, blood-drinking, trampling. But these too are your own mind. They are not enemies. They are the wrathful compassion of awakened energy — your anger and desire transformed."},
+  {id:"sidpa",name:"Sidpa Bardo",tibetan:"The Bardo of Becoming",transliteration:"sid-pa bar-do",subtitle:"Drifting Toward Rebirth",days:[18,49],colorHex:"#9b72cf",bgGradient:"radial-gradient(ellipse at center, rgba(120,50,220,0.12) 0%, rgba(10,5,16,0) 70%)",description:"Consciousness drifts toward rebirth. Karma-winds blow. The Dharma-Lord Yama holds the Mirror of Karma — every deed reflected. Guidance: seek a good womb. Pray to Padmasambhava. Choose rebirth wisely if liberation was missed."}
+];
+
+const DAYS_DATA = [
+  {day:1,phase:"chikhai",deity:"Clear Light — Dharmata",deityTibetan:"Primordial Clear Light",transliteration:"chö-nyid kyi ö-sal",color:"#c8d8ff",directionKey:"Center",wisdom:"Dharmadhatu Wisdom",poison:"Ignorance → Spacious Awareness",symbol:"∞",guidance:"The luminous empty sky of mind appears. Do not be frightened. Do not grasp or flee. This light is your own Buddha nature. Merge with it. This is the greatest opportunity — direct liberation."},
+  {day:2,phase:"chikhai",deity:"Secondary Clear Light",deityTibetan:"Reflection of the Ground",transliteration:"nyi-pay ö-sal",color:"#aac8f0",directionKey:"Center",wisdom:"Reflection of the First",poison:"Grasping → Release",symbol:"☁",guidance:"A subtler light. The first opportunity passed. Still possible to recognize the ground luminosity as your own nature. Rest without grasping. Do not follow familiar, comfortable darkness."},
+  {day:3,phase:"chonyid_peaceful",deity:"Vairochana",deityTibetan:"Illuminator — Body of all Buddhas",transliteration:"nam-par nang-dzé",color:"#f8f8ff",directionKey:"Center",wisdom:"Dharmadhatu Wisdom — All-pervading Space",poison:"Ignorance → Spacious Awareness",symbol:"⊕",guidance:"A brilliant white light blazes from the center. A soft blue light of the god realm tempts you with comfort. Choose the white blaze. This is Vairochana — the Illuminator — the body of all Buddhas."},
+  {day:4,phase:"chonyid_peaceful",deity:"Akshobhya — Vajrasattva",deityTibetan:"The Immovable",transliteration:"mi-kyö-pa",color:"#4fc3f7",directionKey:"East",wisdom:"Mirror-like Wisdom",poison:"Anger → Clarity",symbol:"⚡",guidance:"Brilliant blue light from the East with consort Dhatvishvari. A smoky grey light of hell tempts with familiarity. Recognize the blazing blue as your own mind's perfect mirror. Do not be distracted."},
+  {day:5,phase:"chonyid_peaceful",deity:"Ratnasambhava",deityTibetan:"Jewel-Born",transliteration:"rin-chen jung-né",color:"#ffd54f",directionKey:"South",wisdom:"Wisdom of Equality",poison:"Pride → Equanimity",symbol:"◇",guidance:"Yellow light blazes from the South. Ratnasambhava holds the wish-fulfilling jewel. A dull blue human-realm light tempts. Recognize the yellow: all beings are equal in Buddha nature. Pride dissolves."},
+  {day:6,phase:"chonyid_peaceful",deity:"Amitabha",deityTibetan:"Boundless Light",transliteration:"ö-pak-mé",color:"#ef5350",directionKey:"West",wisdom:"Discriminating Wisdom",poison:"Passion/Desire → Discernment",symbol:"❀",guidance:"Red light blazes from the West. Amitabha — Boundless Light — with consort Pandaravasini. The hungry-ghost realm pulses dim red. Choose the brilliant crimson of Amitabha — desire transformed into discernment."},
+  {day:7,phase:"chonyid_peaceful",deity:"Amoghasiddhi",deityTibetan:"Infallible Success",transliteration:"dön-yö drub-pa",color:"#66bb6a",directionKey:"North",wisdom:"All-Accomplishing Wisdom",poison:"Jealousy/Envy → Fearless Action",symbol:"★",guidance:"Green light blazes from the North. Amoghasiddhi with consort Samayatara. The jealous-god realm glows dull green. Choose the brilliant emerald. Envy transforms into fearless, effortless action for all beings."},
+  {day:8,phase:"chonyid_peaceful",deity:"Four Bodhisattvas — East",deityTibetan:"Kshitigarbha and Maitreya",transliteration:"jang-chub sem-pa",color:"#b2dfdb",directionKey:"East",wisdom:"Aspiration for Enlightenment",poison:"Grasping → Compassion",symbol:"✾",guidance:"Kshitigarbha and Maitreya appear with their retinues. They embody the aspiration of the bodhisattva vow — to return for all beings. Their presence offers guidance for rebirth in a pure realm."},
+  {day:9,phase:"chonyid_peaceful",deity:"Four Bodhisattvas — South",deityTibetan:"Samantabhadra and Manjushri",transliteration:"jang-chub sem-pa",color:"#fff59d",directionKey:"South",wisdom:"Immovable Virtue",poison:"Pride → Service",symbol:"❁",guidance:"Samantabhadra's vast offering practice and Manjushri's sword of prajna appear. The sword cuts all conceptual knots — even the concept of liberation. Recognize them as your own wisdom nature."},
+  {day:10,phase:"chonyid_peaceful",deity:"Four Bodhisattvas — West",deityTibetan:"Avalokiteshvara and Vajrapani",transliteration:"jang-chub sem-pa",color:"#ffccbc",directionKey:"West",wisdom:"Compassionate Action",poison:"Desire → Love",symbol:"☽",guidance:"Avalokiteshvara — the Bodhisattva of compassion — and Vajrapani — of power. Their blessing light streams toward you. You need only open to receive it. This is still your own mind's compassion showing itself."},
+  {day:11,phase:"chonyid_peaceful",deity:"Four Gatekeepers",deityTibetan:"Threshold Guardians of the Mandala",transliteration:"go-ma zhi",color:"#e8eaf6",directionKey:"Doors",wisdom:"Threshold Guardians",poison:"Resistance → Crossing",symbol:"⊞",guidance:"Vijaya, Yamantaka, Hayagriva, and Amrtakundalin guard the four gates. They are terrifying but are protectors, not obstacles. Recognize them: pass through the gates of your own mind's mandala with confidence."},
+  {day:12,phase:"chonyid_peaceful",deity:"Yab-Yum — Union of Buddhas",deityTibetan:"Father-Mother in Union",transliteration:"yab-yum",color:"#f3e5f5",directionKey:"Union",wisdom:"Non-dual Wisdom — Bliss and Emptiness",poison:"Duality → Union",symbol:"☯",guidance:"The forty-two peaceful deities appear together. All five Buddhas in union with their consorts — bliss and emptiness inseparable. This is rigpa — pure awareness. It has never been lost. Recognize it now."},
+  {day:13,phase:"chonyid_peaceful",deity:"Final Vision of Peaceful Deities",deityTibetan:"The Complete Peaceful Mandala",transliteration:"zhi-way lha",color:"#fce4ec",directionKey:"All Directions",wisdom:"Complete Peaceful Wisdom",poison:"Fear → Recognition",symbol:"⊙",guidance:"The last of the peaceful appearances. The full mandala shimmers and dissolves. What remains is essential nature. If still unrecognized: prepare yourself. The wrathful forms arise next — do not flee them."},
+  {day:14,phase:"chonyid_wrathful",deity:"Maha-Heruka / Chemchok",deityTibetan:"The Great Blood-Drinker",transliteration:"che-chok he-ru-ka",color:"#c62828",directionKey:"Center",wisdom:"Mirror Wisdom — Wrathful Form",poison:"Anger → Blazing Clarity",symbol:"⚔",guidance:"Do not be terrified! This blood-drinking, flame-crowned being IS Vairochana in wrathful form. The terror is your own unrecognized fear of emptiness. Merge with the flames. You cannot be harmed by your own nature."},
+  {day:15,phase:"chonyid_wrathful",deity:"Vajra-Heruka",deityTibetan:"Adamantine Blood-Drinker",transliteration:"dor-jé he-ru-ka",color:"#4527a0",directionKey:"East",wisdom:"Mirror Wisdom — Wrathful",poison:"Aggression → Diamond Clarity",symbol:"💎",guidance:"Blue-black Vajra-Heruka blazes from the East with consort Vajra-Krodishvari. They drink blood from skull cups. This is your own anger wisdom transformed. The fiercer it appears, the more important not to flee."},
+  {day:16,phase:"chonyid_wrathful",deity:"Ratna-Heruka",deityTibetan:"Jewel Blood-Drinker",transliteration:"rin-chen he-ru-ka",color:"#e65100",directionKey:"South",wisdom:"Equality Wisdom — Wrathful",poison:"Pride → Blazing Equanimity",symbol:"🔥",guidance:"Yellow Ratna-Heruka from the South, surrounded by eight Gauri goddesses. The ground shakes with their ferocity. Remember: terror itself is the display of your own luminous nature. Pride burns into equanimity."},
+  {day:17,phase:"chonyid_wrathful",deity:"Padma-Heruka and Karma-Heruka",deityTibetan:"Lotus and Action Blood-Drinkers",transliteration:"pad-ma he-ru-ka",color:"#880e4f",directionKey:"West/North",wisdom:"Discernment and All-Accomplishing — Wrathful",poison:"Desire and Envy → Blazing Wisdom",symbol:"⭕",guidance:"Red Padma-Heruka from the West, green Karma-Heruka from the North. All wrathful deities appear together in vast, terrifying splendor. This is the complete mandala of your own mind. Recognize: and be free."},
+  {day:18,phase:"sidpa",deity:"Entering the Sidpa Bardo",deityTibetan:"Consciousness in the Wind",transliteration:"sid-pay bar-dor dzul-wa",color:"#7b1fa2",directionKey:"Wandering",wisdom:"Karma Consciousness",poison:"Confusion → Awakening",symbol:"🌀",guidance:"The karmic winds have begun. You feel blown like a leaf. You may hear roaring, thunder, crushing rocks. These are not real — they are your karma's sound. Do not panic. Recall the teachings. Pray to your teacher."},
+  {day:21,phase:"sidpa",deity:"The Mirror of Karma — Yama's Court",deityTibetan:"Lord of Death's Judgment",transliteration:"lay kyi me-long",color:"#4a148c",directionKey:"Judgment Hall",wisdom:"Karma's Mirror",poison:"Self-deception → Transparency",symbol:"🪞",guidance:"Yama, the Dharma-Lord, holds up the Mirror of Karma. Every deed reflected exactly — nothing hidden, nothing distorted. Good and evil geniuses count white and black pebbles. Confess nothing. Conceal nothing. The mirror shows only truth."},
+  {day:28,phase:"sidpa",deity:"Seeking Rebirth — The Six Realms",deityTibetan:"The Six Realm Lights",transliteration:"kye-nay kyi tré-pa",color:"#6a1b9a",directionKey:"All Realms",wisdom:"Choosing Wisely",poison:"Craving → Discernment",symbol:"🔮",guidance:"Six realm lights appear: white (gods), grey (asuras), yellow (humans), blue (animals), red (hungry ghosts), smoke (hells). Seek a human womb in a dharma land. Close undesirable gates through meditation on Padmasambhava and Tara."},
+  {day:35,phase:"sidpa",deity:"Approaching the Womb Door",deityTibetan:"The Gate of Conception",transliteration:"ngal-gor nyé-wa",color:"#512da8",directionKey:"Birth Gate",wisdom:"Womb Door Teaching",poison:"Attraction → Mindfulness",symbol:"🌕",guidance:"You see couples in union. Do not approach with desire or aversion — this triggers conception. If you must be reborn: pray to Padmasambhava, choose a land where the dharma flourishes, a family that practices. Enter consciously."},
+  {day:42,phase:"sidpa",deity:"Entering the Womb",deityTibetan:"Consciousness Enters",transliteration:"ngal-la dzul-wa",color:"#4527a0",directionKey:"Conception",wisdom:"Birth Consciousness",poison:"Forgetting → Intention",symbol:"🌱",guidance:"Consciousness enters the womb. Memory dims. For a great practitioner: rebirth is intentional, bodhisattva-like, with the aspiration to benefit all beings. Even now, set the aspiration: may this life serve the liberation of all."},
+  {day:49,phase:"sidpa",deity:"Rebirth — The Cycle Turns",deityTibetan:"New Life Begins",transliteration:"kyé-wa sar-pa",color:"#311b92",directionKey:"New Life",wisdom:"The Cycle Completes",poison:"The wheel turns → Recognition",symbol:"🔄",guidance:"The 49 days complete. New life begins. May the practitioner, having heard this teaching, be liberated. May all beings, upon hearing this text, recognize their own luminous nature. The cycle turns — and the teaching remains."}
+];
+
+const DHYANI = [
+  {name:"Vairochana",tibetan:"Illuminator",color:"#ddeeff",wisdom:"Dharmadhatu",direction:"Centre",day:3},
+  {name:"Akshobhya",tibetan:"Immovable",color:"#4fc3f7",wisdom:"Mirror",direction:"East",day:4},
+  {name:"Ratnasambhava",tibetan:"Jewel-Born",color:"#ffd54f",wisdom:"Equality",direction:"South",day:5},
+  {name:"Amitabha",tibetan:"Boundless Light",color:"#ef5350",wisdom:"Discernment",direction:"West",day:6},
+  {name:"Amoghasiddhi",tibetan:"Infallible Success",color:"#66bb6a",wisdom:"All-Accomplishing",direction:"North",day:7}
+];
+
+const NIDANAS = [
+  {pali:"Avidya",tibetan:"ma-rig-pa",trans:"Ignorance",eng:"Not seeing reality as it is",symbol:"🦯"},
+  {pali:"Samskara",tibetan:"dü-jé",trans:"Formations",eng:"Karma-forming mental activities",symbol:"🏺"},
+  {pali:"Vijnana",tibetan:"nam-shé",trans:"Consciousness",eng:"The stream of awareness",symbol:"👁"},
+  {pali:"Namarupa",tibetan:"ming-zuk",trans:"Name & Form",eng:"Mental and physical aggregates",symbol:"🫧"},
+  {pali:"Sadayatana",tibetan:"kyé-ché druk",trans:"Six Sense Bases",eng:"Eye, ear, nose, tongue, body, mind",symbol:"⬡"},
+  {pali:"Sparsha",tibetan:"reg-pa",trans:"Contact",eng:"Sense organ meets object",symbol:"🤝"},
+  {pali:"Vedana",tibetan:"tsor-wa",trans:"Feeling Tone",eng:"Pleasant, unpleasant, neutral",symbol:"❤"},
+  {pali:"Trishna",tibetan:"ré-pa",trans:"Craving",eng:"Wanting more or wanting gone",symbol:"🌊"},
+  {pali:"Upadana",tibetan:"len-pa",trans:"Grasping",eng:"Clinging to experience or self",symbol:"✊"},
+  {pali:"Bhava",tibetan:"sid-pa",trans:"Becoming",eng:"The momentum toward a new existence",symbol:"🌀"},
+  {pali:"Jati",tibetan:"kyé-wa",trans:"Birth",eng:"Arising of a new being",symbol:"🌱"},
+  {pali:"Jaramarana",tibetan:"ga-shi",trans:"Old Age & Death",eng:"Suffering, grief, lamentation",symbol:"🍂"}
+];
+
+// ── HELPERS ───────────────────────────────────────────────────────────────────
+function getDayData(day) {
+  const exact = DAYS_DATA.find(d => d.day === day);
+  if (exact) return exact;
+  const sorted = [...DAYS_DATA].sort((a,b)=>a.day-b.day);
+  let prev = sorted[0];
+  for (const d of sorted) { if (d.day <= day) prev = d; else break; }
+  return {...prev, day};
+}
+function getPhase(day) {
+  for (const b of BARDOS) { if (day >= b.days[0] && day < b.days[1]) return b; }
+  return BARDOS[BARDOS.length-1];
+}
+
+// ── AUDIO ─────────────────────────────────────────────────────────────────────
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function strikeBowl(freq) {
+  freq = freq || 432;
+  const ctx = getAudioCtx();
+  const now = ctx.currentTime;
+  [[freq,0.4,5],[freq*2.756,0.12,3],[freq*5.404,0.07,2.5]].forEach(([f,gain,dur]) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(f, now);
+    g.gain.setValueAtTime(gain, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now+dur);
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(now); osc.stop(now+dur);
+  });
+}
+
+// ── MANDALA ───────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('mandala-canvas');
+const ctx2 = canvas.getContext('2d');
+let mandalaColor = '#c9a227';
+function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener('resize', resizeCanvas); resizeCanvas();
+
+let startTime = null;
+function animate(ts) {
+  if (!startTime) startTime = ts;
+  const t = (ts - startTime) * 0.00018;
+  const W = canvas.width, H = canvas.height;
+  const cx = W/2, cy = H/2, maxR = Math.min(W,H)*0.44;
+  ctx2.clearRect(0,0,W,H);
+  [[1,8],[0.72,12],[0.5,16],[0.3,6]].forEach(([scale,petals],ri) => {
+    const r = maxR*scale;
+    const rot = t*(ri%2===0?1:-1);
+    ctx2.strokeStyle = mandalaColor;
+    ctx2.lineWidth = 0.8;
+    for (let i=0; i<petals; i++) {
+      const a = (i/petals)*Math.PI*2+rot;
+      const px = cx+Math.cos(a)*r, py = cy+Math.sin(a)*r;
+      ctx2.beginPath(); ctx2.moveTo(cx,cy);
+      ctx2.quadraticCurveTo(cx+Math.cos(a-0.3)*r*0.85, cy+Math.sin(a-0.3)*r*0.85, px, py);
+      ctx2.quadraticCurveTo(cx+Math.cos(a+0.3)*r*0.85, cy+Math.sin(a+0.3)*r*0.85, cx, cy);
+      ctx2.globalAlpha=0.28; ctx2.stroke(); ctx2.globalAlpha=1;
+    }
+    ctx2.beginPath(); ctx2.arc(cx,cy,r,0,Math.PI*2);
+    ctx2.globalAlpha=0.18; ctx2.stroke(); ctx2.globalAlpha=1;
+  });
+  ctx2.beginPath(); ctx2.arc(cx,cy,10,0,Math.PI*2);
+  ctx2.strokeStyle=mandalaColor; ctx2.lineWidth=1.5;
+  ctx2.globalAlpha=0.5; ctx2.stroke(); ctx2.globalAlpha=1;
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+// ── PARTICLES ─────────────────────────────────────────────────────────────────
+function spawnParticles(color) {
+  for (let i=0; i<8; i++) setTimeout(() => {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const size = 4+Math.random()*8;
+    p.style.cssText = `width:${size}px;height:${size}px;background:${color};left:${Math.random()*100}vw;bottom:${10+Math.random()*40}vh;`;
+    document.body.appendChild(p);
+    setTimeout(()=>p.remove(), 3100);
+  }, i*100);
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────────
+function renderTeachingCard(d) {
+  const card = document.getElementById('teaching-card');
+  card.style.borderColor = d.color+'70';
+  card.style.boxShadow = `0 0 32px ${d.color}18`;
+  card.innerHTML = `
+    <div class="flex items-start gap-4">
+      <div class="text-4xl flex-shrink-0" style="line-height:1.1">${d.symbol}</div>
+      <div class="flex-1 min-w-0">
+        <div class="text-sm text-yellow-400 italic mb-0.5">${d.deityTibetan}</div>
+        <div class="text-xs text-yellow-700 italic mb-2">${d.transliteration}</div>
+        <div class="cinzel text-base font-semibold text-yellow-100 mb-3">${d.deity}</div>
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <span class="phase-pill" style="background:${d.color}20;color:${d.color};border:1px solid ${d.color}40">${d.directionKey}</span>
+          <span class="phase-pill bg-yellow-900/30 text-yellow-500 border border-yellow-800/30">${d.wisdom}</span>
+          <span class="phase-pill bg-purple-900/30 text-purple-300 border border-purple-800/30">${d.poison}</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderGuidanceCard(d) {
+  document.getElementById('guidance-card').innerHTML = `
+    <div class="text-xs cinzel tracking-widest text-yellow-700 mb-2">GUIDANCE FOR DAY ${d.day}</div>
+    <p class="text-yellow-100/85 italic leading-relaxed">"${d.guidance}"</p>`;
+}
+
+function renderPhaseIndicator(phase) {
+  document.getElementById('phase-indicator').innerHTML = `
+    <span class="text-sm" style="color:${phase.colorHex}90">${phase.tibetan}</span>
+    <span class="text-xs text-yellow-800 mx-2">·</span>
+    <span class="cinzel text-xs tracking-wider" style="color:${phase.colorHex}">${phase.name}</span>
+    <div class="text-xs text-yellow-800 italic mt-1">${phase.subtitle}</div>`;
+}
+
+let dotsBuilt = false;
+function renderDotRow(currentDay) {
+  const row = document.getElementById('dot-row');
+  if (!dotsBuilt) {
+    dotsBuilt = true;
+    for (let d=1; d<=49; d++) {
+      const dot = document.createElement('div');
+      dot.className = 'day-dot';
+      dot.dataset.day = d;
+      dot.style.background = getDayData(d).color;
+      dot.title = `Day ${d}`;
+      dot.addEventListener('click', () => {
+        document.getElementById('day-slider').value = d;
+        updateDay(d);
+      });
+      row.appendChild(dot);
+    }
+  }
+  row.querySelectorAll('.day-dot').forEach(dot => {
+    const isCurr = parseInt(dot.dataset.day) === currentDay;
+    dot.classList.toggle('current', isCurr);
+    dot.style.opacity = isCurr ? '1' : '0.35';
+  });
+}
+
+function updateSliderBg(day, color) {
+  const pct = ((day-1)/48)*100;
+  document.getElementById('day-slider').style.background =
+    `linear-gradient(to right, ${color}cc 0%, ${color}80 ${pct}%, rgba(255,255,255,0.1) ${pct}%)`;
+}
+
+function updateDay(day) {
+  const d = getDayData(day);
+  const phase = getPhase(day);
+  document.getElementById('day-display').textContent = day;
+  mandalaColor = d.color;
+  document.getElementById('phase-overlay').style.background = phase.bgGradient;
+  renderTeachingCard(d);
+  renderGuidanceCard(d);
+  renderPhaseIndicator(phase);
+  updateSliderBg(day, d.color);
+  renderDotRow(day);
+  document.querySelectorAll('.dhyani-card').forEach(card => {
+    const cday = parseInt(card.dataset.day);
+    const active = day >= cday && day < cday+2;
+    card.style.opacity = active ? '1' : '0.4';
+    card.style.transform = active ? 'scale(1.05)' : 'scale(1)';
+  });
+  if (phase.id === 'sidpa') {
+    const prog = (day-18)/(49-18);
+    const ni = Math.min(11, Math.floor(prog*12));
+    document.querySelectorAll('.nidana-link').forEach((el,i) => el.classList.toggle('active', i===ni));
+  } else {
+    document.querySelectorAll('.nidana-link').forEach(el => el.classList.remove('active'));
+  }
+  document.getElementById('bowl-btn').dataset.freq = 220+(day/49)*308;
+}
+
+// ── BUILD STATIC SECTIONS ─────────────────────────────────────────────────────
+function buildDhyaniGrid() {
+  const grid = document.getElementById('dhyani-grid');
+  DHYANI.forEach(d => {
+    const card = document.createElement('div');
+    card.className = 'dhyani-card rounded-lg p-2 text-center cursor-pointer transition-all duration-300';
+    card.dataset.day = d.day;
+    card.style.cssText = `background:${d.color}18;border:1px solid ${d.color}40;`;
+    card.innerHTML = `
+      <div class="text-xs mb-0.5 leading-tight italic" style="color:${d.color}bb">${d.tibetan}</div>
+      <div class="cinzel text-xs font-bold leading-tight mb-0.5" style="color:${d.color}">${d.name}</div>
+      <div class="text-xs text-yellow-900">${d.direction}</div>
+      <div class="text-xs text-yellow-800 italic">${d.wisdom}</div>`;
+    card.addEventListener('click', () => {
+      document.getElementById('day-slider').value = d.day;
+      updateDay(d.day);
+      strikeBowl(220+(d.day/49)*308);
+      spawnParticles(d.color);
+    });
+    grid.appendChild(card);
+  });
+}
+
+function buildBardoPhasesList() {
+  const list = document.getElementById('bardo-phases-list');
+  BARDOS.forEach(b => {
+    const item = document.createElement('div');
+    item.className = 'rounded-lg p-3 cursor-pointer hover:opacity-80 transition-all';
+    item.style.cssText = `border:1px solid ${b.colorHex}35;background:${b.colorHex}08;`;
+    item.innerHTML = `
+      <div class="flex items-center gap-2 mb-0.5 flex-wrap">
+        <span class="text-sm" style="color:${b.colorHex}cc">${b.tibetan}</span>
+        <span class="text-xs text-yellow-800">·</span>
+        <span class="text-xs text-yellow-700 italic">${b.transliteration}</span>
+      </div>
+      <div class="cinzel text-xs font-semibold mb-0.5" style="color:${b.colorHex}">${b.name}</div>
+      <div class="text-xs text-yellow-800 mb-1">Days ${b.days[0]}–${b.days[1]} · ${b.subtitle}</div>
+      <div class="text-xs text-yellow-700/70 italic leading-relaxed">${b.description}</div>`;
+    item.addEventListener('click', () => {
+      document.getElementById('day-slider').value = b.days[0];
+      updateDay(b.days[0]);
+      strikeBowl();
+    });
+    list.appendChild(item);
+  });
+}
+
+function buildNidanaChain() {
+  const chain = document.getElementById('nidana-chain');
+  NIDANAS.forEach((n,i) => {
+    const item = document.createElement('div');
+    item.className = 'nidana-link rounded px-3 py-1.5 flex items-center gap-2';
+    item.innerHTML = `
+      <span class="text-base flex-shrink-0 w-5 text-center">${n.symbol}</span>
+      <span class="text-yellow-500 font-medium w-24 flex-shrink-0">${n.pali}</span>
+      <span class="text-yellow-700 italic w-24 flex-shrink-0">${n.tibetan}</span>
+      <span class="text-yellow-600 ml-auto text-right">${n.trans} — <em>${n.eng}</em></span>`;
+    chain.appendChild(item);
+  });
+}
+
+// ── EVENTS ────────────────────────────────────────────────────────────────────
+document.getElementById('day-slider').addEventListener('input', e => {
+  const day = parseInt(e.target.value);
+  updateDay(day);
+  if ([1,3,13,14,18,49].includes(day)) spawnParticles(getDayData(day).color);
+});
+
+document.getElementById('bowl-btn').addEventListener('click', e => {
+  const freq = parseFloat(e.currentTarget.dataset.freq || 432);
+  strikeBowl(freq);
+  e.currentTarget.classList.remove('ringing');
+  void e.currentTarget.offsetWidth;
+  e.currentTarget.classList.add('ringing');
+  setTimeout(() => e.currentTarget.classList.remove('ringing'), 1300);
+});
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+buildDhyaniGrid();
+buildBardoPhasesList();
+buildNidanaChain();
+updateDay(1);
+</script>
+</body>
+</html>
